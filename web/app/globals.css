@@ -46,3 +46,12 @@ body {
   opacity: 1;
   transform: translateY(0);
 }
+
+/* Guided-tour highlight ring on the section the helper is pointing at */
+.guide-highlight {
+  position: relative;
+  z-index: 30;
+  box-shadow: 0 0 0 2px var(--signal), 0 0 24px rgba(34, 197, 94, 0.25);
+  border-radius: 6px;
+  transition: box-shadow 0.25s ease;
+}

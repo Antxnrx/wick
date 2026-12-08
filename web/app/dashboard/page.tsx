@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getCohortStats, getSnapshotHistory, type Cohort, type CohortStats, type HistoryRow } from '../../lib/db';
+import { DashboardGuide } from '../../components/DashboardGuide';
 
 export const metadata: Metadata = {
   title: 'Dashboard',
@@ -144,6 +145,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-col gap-10">
+      <DashboardGuide />
       <div>
         <h1 className="text-base font-bold text-[#e6edf3]">cohort survival</h1>
         <p className="text-[#64748b] text-xs mt-1">
@@ -174,7 +176,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="bg-panel border border-border rounded p-5">
+      <div id="g-methodology" className="bg-panel border border-border rounded p-5 scroll-mt-20">
         <div className="text-xs text-[#64748b] mb-3 uppercase tracking-wider">methodology</div>
         <div className="grid grid-cols-4 gap-3 text-[11px]">
           {([
@@ -197,7 +199,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="bg-panel border border-border rounded p-5">
+      <div id="g-outcomes" className="bg-panel border border-border rounded p-5 scroll-mt-20">
         <div className="text-xs text-[#64748b] mb-3 uppercase tracking-wider">cohort outcomes</div>
         {!hasStats ? (
           <div className="text-[#64748b] text-xs py-4">
@@ -233,7 +235,7 @@ export default function Dashboard() {
         )}
       </div>
 
-      <div className="bg-panel border border-border rounded p-5">
+      <div id="g-finding" className="bg-panel border border-border rounded p-5 scroll-mt-20">
         <div className="text-xs text-[#64748b] mb-3 uppercase tracking-wider">the finding</div>
         <div className="space-y-3 text-xs">
           {(() => {
@@ -282,7 +284,7 @@ export default function Dashboard() {
         const extremeFearCount = dataWindows.filter(h => (h.fear_greed ?? 100) <= 25).length;
         const pctExtreme = Math.round((extremeFearCount / dataWindows.length) * 100);
         return (
-          <div className="bg-panel border border-border rounded p-5">
+          <div id="g-regime" className="bg-panel border border-border rounded p-5 scroll-mt-20">
             <div className="text-xs text-[#64748b] mb-4 uppercase tracking-wider">market regime</div>
             <div className="flex items-center gap-6 mb-5">
               <div>
@@ -321,7 +323,7 @@ export default function Dashboard() {
         );
       })()}
 
-      <div className="bg-panel border border-border rounded p-5">
+      <div id="g-history" className="bg-panel border border-border rounded p-5 scroll-mt-20">
         <div className="text-xs text-[#64748b] mb-3 uppercase tracking-wider">
           snapshot history ({history.length} windows) · updates every 6h (00:00, 06:00, 12:00, 18:00 UTC)
         </div>
