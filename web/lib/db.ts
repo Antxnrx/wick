@@ -35,6 +35,8 @@ export interface LatestSnapshot {
 export interface CohortStats {
   cohort: Cohort;
   count: number;
+  n_T24h?: number;
+  n_T7d?: number;
   median_T24h: number | null;
   median_T7d: number | null;
   pct_negative_T7d: number | null;
@@ -197,7 +199,7 @@ function fromSqlite_getCohortStats(): CohortStats[] {
   }
   return (['gainers_only', 'both', 'most_visited_only', 'trending_only'] as Cohort[]).map(cohort => {
     const d = data.get(cohort)!;
-    return { cohort, count: d.count, median_T24h: median(d.t24h), median_T7d: median(d.t7d), pct_negative_T7d: d.t7d.length ? (d.t7d.filter(v => v < 0).length / d.t7d.length) * 100 : null };
+    return { cohort, count: d.count, n_T24h: d.t24h.length, n_T7d: d.t7d.length, median_T24h: median(d.t24h), median_T7d: median(d.t7d), pct_negative_T7d: d.t7d.length ? (d.t7d.filter(v => v < 0).length / d.t7d.length) * 100 : null };
   });
 }
 

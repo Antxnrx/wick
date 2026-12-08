@@ -107,7 +107,7 @@ for (const { captured_at } of windows) {
 
 const stats = (['gainers_only', 'both', 'most_visited_only', 'trending_only'] as Cohort[]).map(cohort => {
   const d = cohortData.get(cohort)!;
-  return { cohort, count: d.count, median_T24h: median(d.t24h), median_T7d: median(d.t7d), pct_negative_T7d: d.t7d.length ? (d.t7d.filter(v => v < 0).length / d.t7d.length) * 100 : null };
+  return { cohort, count: d.count, n_T24h: d.t24h.length, n_T7d: d.t7d.length, median_T24h: median(d.t24h), median_T7d: median(d.t7d), pct_negative_T7d: d.t7d.length ? (d.t7d.filter(v => v < 0).length / d.t7d.length) * 100 : null };
 });
 writeFileSync(join(OUT_DIR, 'stats.json'), JSON.stringify(stats));
 console.log('[export] stats.json');
