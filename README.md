@@ -4,7 +4,33 @@
 
 **🏆 Build with CMC: API Hackathon** · Track: Data & Visualisation · Deadline Dec 10, 2026
 
-**[→ Live Demo](https://web-zeta-two-28.vercel.app)** · **[→ Evidence Ledger](https://web-zeta-two-28.vercel.app/evidence)** · **[→ API Notes](https://web-zeta-two-28.vercel.app/api-notes)**
+**[→ Live Demo](https://web-zeta-two-28.vercel.app)** · **[→ Real API Call (code + response)](https://web-zeta-two-28.vercel.app/api-call)** · **[→ Evidence Ledger](https://web-zeta-two-28.vercel.app/evidence)** · **[→ API Field Notes](https://web-zeta-two-28.vercel.app/api-notes)**
+
+---
+
+## CoinMarketCap API — endpoints used
+
+The whole project runs on a single hackathon key. Endpoints, named explicitly:
+
+| Endpoint | How Wick uses it | Credits |
+|---|---|---|
+| `GET /v1/cryptocurrency/listings/latest` | Called **3× per snapshot** with different `sort` keys — `percent_change_24h` (gainers), `volume_24h` (most-visited), `percent_change_1h` (short-term movers). One endpoint, three independent market views. | 1 / call |
+| `GET /v3/fear-and-greed/latest` | Market regime (0–100) stamped onto every coin row for context. | free |
+
+**Real call — code and response:** [`/api-call`](https://web-zeta-two-28.vercel.app/api-call) shows an actual request and its actual response, pulled straight from the committed snapshot DB. Example request:
+
+```bash
+curl -s "https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?sort=percent_change_24h&sort_dir=desc&limit=20&convert=USD" \
+  -H "X-CMC_PRO_API_KEY: $CMC_API_KEY" \
+  -H "Accept: application/json"
+# → 200, status.error_code 0, credit_count 1, data[].quote.USD.{price, volume_24h, percent_change_24h, ...}
+```
+
+Every snapshot's full raw response is committed in `data/wick.db` (`snapshots.raw_json`), so any number here is replayable offline.
+
+**What the API made possible:** two independent signals (price + volume) from one endpoint — the entire cross-reference finding depends on having both; a free regime signal; and pricing cheap enough (1 credit/call) to run a 36-snapshot, 14-day time series on the hackathon key.
+
+**Where it got in the way:** the dedicated `/v3/trending/*` and `/v2/ohlcv/historical` routes aren't on the hackathon tier, so we rebuilt the same signals from `listings/latest` and reconstructed outcomes from our own snapshots (more auditable anyway). A denied call returns HTTP 200 with `error_code` in the body and `credit_count: 0` — check the body, not just the status. A plan flag in `/key/info` would let a client know which endpoints it can reach before calling. Full notes: [`/api-notes`](https://web-zeta-two-28.vercel.app/api-notes).
 
 ---
 
@@ -112,17 +138,19 @@ npm run dev           # start Next.js dev server
 
 ---
 
-## Submission Checklist
+## Submission Checklist (DoraHacks requirements)
 
-- [x] Live demo: https://web-zeta-two-28.vercel.app
-- [x] GitHub repo with full history (every snapshot is a verifiable commit)
-- [x] Evidence ledger — every number traceable to its source API call
-- [x] API Notes — 6 undocumented CMC behaviors documented (incl. the silent-failure bug)
-- [x] FINDINGS.md with decoupling finding + realized returns + survivorship disclosure
-- [x] T+7d outcome numbers — reconstructed from own snapshots (981 outcomes)
-- [ ] Demo video (record Dec 9)
-- [ ] DoraHacks submission
+- [x] **Public GitHub repo** with full history (every 6h snapshot is a verifiable commit)
+- [x] **Working deployed demo**: https://web-zeta-two-28.vercel.app
+- [x] **CMC endpoints named explicitly** — see "CoinMarketCap API — endpoints used" above
+- [x] **Visible evidence of a real API call (code + response)** — [`/api-call`](https://web-zeta-two-28.vercel.app/api-call)
+- [x] **Note on what the API made possible / where it got in the way** — above + [`/api-call`](https://web-zeta-two-28.vercel.app/api-call)
+- [x] **One track selected** — Data & Visualisation
+- [x] Evidence ledger — every number traceable to its source call; medians carry 95% bootstrap CIs
+- [ ] **X/Twitter post** with demo video link + `#BuildwithCMC` (positive on CMC-API) → paste URL into form
+- [ ] Demo video / screen recording
+- [ ] DoraHacks submission form
 
 ---
 
-Built for [Build with CMC: API Hackathon (Plushie)](https://dorahacks.io/hackathon/coinmarketcap-build-hackathon/detail) by [@whereizanton](https://x.com/whereizanton)
+Built for [Build with CMC: API Hackathon](https://dorahacks.io/hackathon/coinmarketcap-api-202611/build) by [@whereizanton](https://x.com/whereizanton)

@@ -69,10 +69,12 @@ snapshot in our DB. No external call; the committed DB is the only source.
 - **Noise is survivorship-biased, and still loses.** Only **15%** of gainers can be
   re-measured at T+7d — the other 85% **crashed off the rankings** and left no forward
   price. The survivors are the coins that *kept working*, yet their median T+7d is still
-  **−8.7%, with 69% negative.** The true cohort is worse than this; we can only see the
-  winners. ⚠ The **+35% T+24h** figure is the bias made visible — survivors are, by
-  definition, the ones still pumping a day later (RALLY +124%, ANT +81%). It is **not**
-  a return you could have captured; it is the fingerprint of the coins that vanished.
+  **−8.7%, with 69% negative.** The **95% bootstrap CI is [−14.1%, −0.1%] — entirely
+  below zero**, so even this survivor-only sample is a statistically real loss; the true
+  cohort is worse, because we can only see the winners. ⚠ The **+35% T+24h** figure is the
+  bias made visible — survivors are, by definition, the ones still pumping a day later
+  (RALLY +124%, ANT +81%). It is **not** a return you could have captured; it is the
+  fingerprint of the coins that vanished.
 
 The honest conclusion: **chasing CMC's top gainers was a losing trade even in the
 best case**, while organic-interest coins went nowhere. The pump-and-dump structure is
