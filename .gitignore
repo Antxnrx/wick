@@ -2,6 +2,7 @@ node_modules/
 .env
 .env.local
 .next/
+.vercel
 dist/
 *.js.map
 # SQLite WAL journal files are transient — only commit the .db itself
