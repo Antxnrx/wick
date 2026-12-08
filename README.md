@@ -10,16 +10,21 @@
 
 ## The Finding
 
-CMC runs two independent ranking systems. Cross-referencing them classifies every trending coin:
+CMC runs two independent ranking systems. Cross-referencing them classifies every trending coin over **36 windows / 14 days** (Nov 24 – Dec 8 2026, extreme fear throughout):
 
-| Cohort | Definition | Count (7 windows) |
-|---|---|---|
-| **Signal** | In both Gainers + Most-Visited simultaneously | **0** |
-| **Noise** | Gainers only — price moved, no volume | 140 appearances |
-| **Organic** | Most-Visited only — attention, no price move | 140 appearances |
-| **Trending** | Trending only — 1h momentum chatter | 133 appearances |
+| Cohort | Definition | Classifications | Median T+7d | Coverage |
+|---|---|---|---|---|
+| **Signal** | In both Gainers + Most-Visited | **3** (one coin, EVAA) | — | 0/3 |
+| **Noise** | Gainers only — price, no volume | 637 | **−8.7%** (69% red) | 15% ⚠ |
+| **Organic** | Most-Visited only — volume, no pump | 637 | **−0.1%** (flat) | 82% |
+| **Trending** | 1h momentum only | 563 | ~0% | 11% |
 
-**0 signal coins across 7 data windows (100%).** The top 20 by pct_change_24h and the top 20 by volume_24h have never shared a single coin. Every price pump in CMC's gainer list lacks organic volume confirmation — structurally, every gainer is noise.
+**Two findings, both honest:**
+
+1. **The signal barely exists.** Across 1,840 coin-window classifications, exactly **one coin** (EVAA Protocol, ~19h) ever appeared in both lists. CMC's two ranking systems are near-disjoint — momentum and organic volume decouple in extreme fear. The original "signal outperforms noise" hypothesis is **untestable at n=1**, and we say so.
+2. **The noise cohort loses.** Even restricting to the 15% of gainers still trackable a week later (a sample biased *toward* winners — the rest crashed off the rankings), the median T+7d was **−8.7%, 69% underwater**. Organic coins were flat. Chasing CMC's top gainers was a losing trade even in the best case.
+
+> ⚠ Outcomes are reconstructed from our own later snapshots because CMC's historical-price endpoint isn't on the hackathon plan (see [API-NOTES §6](./API-NOTES.md)). Coverage % is published on every cohort — survivorship is disclosed, not hidden.
 
 ---
 
@@ -39,7 +44,8 @@ CMC API (every 6h)
   trending = trending \ (gainers ∪ most_visited)
          │
          ▼ after 24h / 7d
-  backfill T+24h and T+7d outcome prices via CMC historical API
+  backfill T+24h and T+7d outcomes from our OWN later snapshots
+  (CMC historical endpoint is plan-restricted — see API-NOTES §6)
          │
          ▼
   SQLite → export JSON → commit to repo → Vercel static pages
@@ -51,7 +57,7 @@ CMC API (every 6h)
 
 > Coins where CMC's two independent systems agree (signal) outperform coins where only one fires (noise), measured at median T+7d return.
 
-Since the signal cohort is structurally empty, the finding is the disjoint itself — not survival data. T+7d data arrives Dec 1 and fills automatically.
+**This hypothesis did not survive the data** — and that's the honest result. Over 14 days the signal cohort was a single coin (n=1), so "signal beats noise" cannot be tested. What the data *does* show: the lists are near-disjoint, and the gainers-only (noise) cohort is a losing trade (−8.7% median T+7d among survivors). The finding is the decoupling plus the realized loss, not the original comparison.
 
 ---
 
@@ -74,7 +80,8 @@ Documented in [`API-NOTES.md`](./API-NOTES.md) and the [live API Notes page](htt
 1. **HTTP 200 with `error_code: "500"`** — CMC returns success HTTP status for errors; `credit_count: 0` is the real tell
 2. **Trending endpoints plan-restricted** — All `/v3/trending/*` return error with zero credits on the hackathon key; pivoted to `listings/latest` with sort params
 3. **Inconsistent response shapes** — `gainers-losers` wraps in `data.gainers`; other trending endpoints return `data` directly
-4. **Structural disjoint** — `percent_change_24h` and `volume_24h` sort keys select completely non-overlapping market segments during extreme fear
+4. **Structural disjoint** — `percent_change_24h` and `volume_24h` sort keys select near non-overlapping market segments (3/1,840 overlap) during extreme fear
+5. **Silent failure on `ohlcv/historical`** — the historical-price endpoint is plan-restricted too, but returns an *empty* body (not an error code). The outcome job treated "empty" as "skip this coin" and ran green for two weeks inserting zero rows. Pivoted to self-referential outcomes from our own snapshots. This is the most important bug we found — and the hardest to see.
 
 ---
 
@@ -98,7 +105,7 @@ API-NOTES.md  undocumented CMC behaviors with raw JSON evidence
 export CMC_API_KEY=your_key_here
 
 npm run record        # take a snapshot (CMC API → SQLite)
-npm run outcomes      # backfill T+24h and T+7d prices (run after 24h+)
+npm run outcomes      # backfill T+24h/T+7d from our own later snapshots (no external call)
 npm run export-json   # export SQLite → web/public/data/*.json
 npm run dev           # start Next.js dev server
 ```
@@ -110,9 +117,9 @@ npm run dev           # start Next.js dev server
 - [x] Live demo: https://web-zeta-two-28.vercel.app
 - [x] GitHub repo with full history (every snapshot is a verifiable commit)
 - [x] Evidence ledger — every number traceable to its source API call
-- [x] API Notes — undocumented CMC behaviors documented
-- [x] FINDINGS.md with structural finding and cohort counts
-- [ ] T+7d outcome numbers (arrive Dec 1 — auto-fill)
+- [x] API Notes — 6 undocumented CMC behaviors documented (incl. the silent-failure bug)
+- [x] FINDINGS.md with decoupling finding + realized returns + survivorship disclosure
+- [x] T+7d outcome numbers — reconstructed from own snapshots (981 outcomes)
 - [ ] Demo video (record Dec 9)
 - [ ] DoraHacks submission
 

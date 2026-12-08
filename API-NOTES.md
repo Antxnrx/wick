@@ -100,12 +100,14 @@ are preserved. The analysis and web UI are unaffected.
 
 ---
 
-## 5. Structural finding: listings endpoints are completely disjoint
+## 5. Structural finding: listings endpoints are near-disjoint
 
-**Observed:** consistently across all 6 data windows (Nov 24–25 2026)
+**Observed:** across all 36 windows (Nov 24 – Dec 8 2026), 1,840 coin-window classifications
 
-The top 20 by `percent_change_24h` (gainers) and top 20 by `volume_24h` (most-visited)
-are always completely disjoint — 0 coins appear in both. Zero overlap in every window.
+The top ~20 by `percent_change_24h` (gainers) and top ~20 by `volume_24h` (most-visited)
+are near-disjoint. Over 14 days, **exactly one coin** (EVAA Protocol, id 38376) ever
+appeared in both lists at once — for three windows (~19h on Nov 29–30). That is
+**3 / 1,840 = 0.16% overlap.**
 
 **Interpretation:** Coins that pump the most by percentage are small-caps with tiny
 volume ($386K–$2M 24h). Coins with the highest volume (BTC at $32B, ETH at $14B,
@@ -113,9 +115,48 @@ USDT at $57B) have price changes of only −1% to −2%. The two sorting dimensi
 select fundamentally different market segments, making overlap structurally rare.
 
 **Implication for the thesis:** The "signal" cohort (both gainers + most-visited)
-is empirically empty. This is itself the finding — price pumps in the top 20 gainers
-consistently lack any organic volume backing. Every gainer classified as "noise" by
-CMC's own data.
+is empirically near-empty (n = 1 coin). The original hypothesis "signal outperforms
+noise at T+7d" is therefore **untestable** — and the near-absence of signal is itself
+the finding. Price momentum and organic volume decouple in this regime.
+
+---
+
+## 6. Silent failure: the historical-price endpoint is not on the hackathon plan
+
+**Endpoint:** `/v2/cryptocurrency/ohlcv/historical`
+
+**Reproduced:** every scheduled CI run, Nov 24 – Dec 8 2026
+
+The outcome backfill was originally built to read each coin's price at T+24h / T+7d
+from `/v2/cryptocurrency/ohlcv/historical`. On the hackathon key that endpoint returns
+no `data.quotes` for **any** id — including BTC (1), ETH (1027), USDT (825):
+
+```
+[outcomes] no data for cmc_id=1 at 2026-11-25T21:06:18.075Z
+[outcomes] no data for cmc_id=1027 at 2026-11-25T21:06:18.075Z
+```
+
+**The dangerous part — it failed silently.** The code treated an empty response as
+"no data for this coin, skip and continue" rather than "the endpoint is denied." So the
+job ran every 6h, printed warnings, and exited **0 ("success")** while inserting **zero**
+outcome rows for two weeks. CI was green the entire time. Every `median_T7d` in the
+exported stats sat at `null` and nothing flagged it.
+
+**Lesson:** a per-item `continue`-on-empty is indistinguishable from a plan/authorization
+failure. When *every* item returns empty — especially BTC/ETH — that is an access signal,
+not a data gap, and the job should fail loudly.
+
+**Pivot — self-referential outcomes.** We already snapshot the full price of every listed
+coin every ~6h, so a coin's forward price is already in a *later snapshot of our own DB*.
+`analysis/outcomes.ts` now reconstructs T+24h / T+7d returns from the nearest subsequent
+snapshot (within ±5h / ±14h), recording the matched snapshot and time delta in
+`source_call`. No external call; works entirely offline from the committed DB.
+
+**Known limit (disclosed in-product):** this only yields an outcome for coins that stayed
+in a top list long enough to be re-measured — so gainer-cohort coverage is ~15% and
+survivorship-biased toward winners. See [`FINDINGS.md`](./FINDINGS.md) Finding 2.
+
+---
 
 *Add observations here as they accumulate. Each entry should include endpoint,
 reproduction timestamp, raw JSON snippet, and how we handle it.*
