@@ -81,37 +81,10 @@ function useReveal(threshold = 0.15) {
   return { ref, visible };
 }
 
-function CountUp({ target, duration = 1200 }: { target: number; duration?: number }) {
-  const [val, setVal] = useState(0);
-  const hasRun = useRef(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting && !hasRun.current) {
-        hasRun.current = true;
-        const start = performance.now();
-        const tick = (now: number) => {
-          const p = Math.min((now - start) / duration, 1);
-          const eased = 1 - (1 - p) ** 3;
-          setVal(Math.round(eased * target));
-          if (p < 1) requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }
-    }, { threshold: 0.4 });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [target, duration]);
-  return <span ref={ref}>{val}</span>;
-}
-
 export function LandingClient({ windowCount, totalClassifications, signalClassifications, noiseMedianT7d, noiseNegPct, noiseMeasured, noiseCiLow, noiseCiHigh, organicMedianT7d, topGainerPct, capturedAt, coinCount, fearGreed, noiseCoins, organicCoins }: LandingData) {
   const stats  = useReveal();
   const method = useReveal();
   const quote  = useReveal();
-  const proof  = useReveal();
 
   const noise   = noiseCoins.length   > 0 ? noiseCoins.slice(0, 5)   : FALLBACK_NOISE;
   const organic = organicCoins.length > 0 ? organicCoins.slice(0, 5) : FALLBACK_ORGANIC;
@@ -238,34 +211,59 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
         </div>
       </section>
 
-      {/* ── STATS ────────────────────────────────────────── */}
-      <section ref={stats.ref} className={`reveal ${stats.visible ? 'is-visible' : ''}`}>
-        <div className="grid grid-cols-3 divide-x divide-border border border-border rounded-lg overflow-hidden">
+      {/* ── WHAT THIS IS + THE RESULT ────────────────────── */}
+      <section ref={stats.ref} className={`reveal ${stats.visible ? 'is-visible' : ''} flex flex-col gap-5`}>
+        <p className="text-sm text-[#e6edf3] leading-relaxed max-w-2xl">
+          <span className="text-[#64748b] uppercase tracking-widest text-[11px] mr-2">what this is</span>
+          a 14-day audit of CoinMarketCap&apos;s trending API. it records the gainers list and the
+          most-visited list every 6 hours, then measures what each list did next. <span className="text-[#64748b]">one finding:</span>
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border border border-border rounded-lg overflow-hidden">
+          <div className="bg-panel p-6 flex flex-col gap-1.5">
+            <div className="text-5xl font-bold tabular-nums text-noise">{noiseT7dStr}</div>
+            <div className="text-xs text-[#e6edf3] uppercase tracking-wider">chasing CMC&apos;s gainers</div>
+            <div className="text-[11px] text-[#64748b]">median 7-day return{ciStr ? ` · 95% CI ${ciStr} — entirely below zero` : ''} · {noiseNegPct?.toFixed(0) ?? '—'}% negative</div>
+          </div>
+          <div className="bg-panel p-6 flex flex-col gap-1.5">
+            <div className="text-5xl font-bold tabular-nums text-organic">{organicT7dStr}</div>
+            <div className="text-xs text-[#e6edf3] uppercase tracking-wider">most-visited coins</div>
+            <div className="text-[11px] text-[#64748b]">same window, flat — the volume signal kept you out of the losing bucket</div>
+          </div>
+          <div className="bg-panel p-6 flex flex-col gap-1.5">
+            <div className="text-5xl font-bold tabular-nums text-[#e6edf3]">{totalClassifications.toLocaleString()}</div>
+            <div className="text-xs text-[#e6edf3] uppercase tracking-wider">classifications</div>
+            <div className="text-[11px] text-[#64748b]">{windowCount} snapshots over 14 days · extreme fear throughout (f&amp;g {fg})</div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── JUDGES: WHAT TO LOOK AT ───────────────────────── */}
+      <section className="flex flex-col gap-4">
+        <div className="flex items-baseline gap-3 flex-wrap">
+          <span className="text-[11px] text-signal uppercase tracking-widest font-bold">reviewing this?</span>
+          <span className="text-[#64748b] text-xs">the 2-minute path — three pages, real data, no login.</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {([
-            {
-              val: signalClassifications, label: 'signal overlaps',
-              note: `in ${totalClassifications.toLocaleString()} classifications — one coin, ~19h`,
-              color: 'text-signal',
-            },
-            {
-              val: windowCount, label: 'windows recorded',
-              note: 'every 6h via github actions · nov 24 – dec 8',
-              color: 'text-[#e6edf3]',
-            },
-            {
-              val: fg, label: 'fear & greed index',
-              note: fearLabel(fg) + ' — entire dataset',
-              color: 'text-noise',
-            },
-          ] as const).map((s, i) => (
-            <div key={i} className="bg-panel p-6 flex flex-col gap-2">
-              <div className={`text-5xl font-bold tabular-nums ${s.color}`}>
-                {stats.visible ? <CountUp target={s.val} /> : '0'}
+            { n: '01', href: '/dashboard', main: true,  title: 'the finding', desc: 'cohort returns with 95% confidence intervals and coverage %. this is the main result.' },
+            { n: '02', href: '/api-call',  main: false, title: 'proof it’s real', desc: 'an actual CMC API request and its actual JSON response, pulled from the committed DB.' },
+            { n: '03', href: '/evidence',  main: false, title: 'the receipts', desc: 'every coin, every number, traced to the exact snapshot it came from. no model, no imputation.' },
+          ]).map(({ n, href, main, title, desc }) => (
+            <Link key={href} href={href}
+              className={`group relative rounded-lg p-5 flex flex-col gap-2 border transition-colors ${main ? 'border-signal/40 bg-signal/[0.04] hover:border-signal' : 'border-border bg-panel hover:border-[#64748b]'}`}>
+              <div className="flex items-center justify-between">
+                <span className={`text-[10px] font-mono ${main ? 'text-signal' : 'text-[#64748b]'}`}>{n}</span>
+                {main && <span className="text-[9px] text-signal uppercase tracking-widest font-bold border border-signal/40 rounded px-1.5 py-0.5">start here</span>}
               </div>
-              <div className="text-xs text-[#e6edf3] uppercase tracking-wider">{s.label}</div>
-              <div className="text-[11px] text-[#64748b]">{s.note}</div>
-            </div>
+              <span className={`text-sm font-bold ${main ? 'text-signal' : 'text-[#e6edf3]'}`}>{title}</span>
+              <span className="text-[11px] text-[#64748b] leading-relaxed">{desc}</span>
+              <span className={`text-[11px] uppercase tracking-wider mt-1 ${main ? 'text-signal' : 'text-[#64748b] group-hover:text-[#e6edf3]'} transition-colors`}>open →</span>
+            </Link>
           ))}
+        </div>
+        <div className="text-[11px] text-[#64748b]">
+          also: <Link href="/live" className="hover:text-[#e6edf3] transition-colors underline underline-offset-2">live grid</Link> — the two lists side by side, updating ·{' '}
+          <Link href="/api-notes" className="hover:text-[#e6edf3] transition-colors underline underline-offset-2">api field notes</Link> — 6 CMC API behaviors we documented
         </div>
       </section>
 
@@ -305,11 +303,9 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
             {ciStr ? <span className="text-[#64748b] text-base font-normal"> (95% CI {ciStr})</span> : null}, {noiseNegPct?.toFixed(0) ?? '—'}% in the red.&rdquo;
           </blockquote>
           <p className="text-sm text-[#64748b] leading-relaxed max-w-xl">
-            during extreme fear (f&amp;g {fg}), micro-caps dominate the gainers list at $400k–$2m daily volume
-            while the most-visited list is btc at $32b, eth at $14b — two different segments CMC exposes
-            through one endpoint. in {totalClassifications.toLocaleString()} classifications they overlapped on {signalClassifications} coin.
-            and that&apos;s the generous read: only {noiseMeasured} gainers survived in the rankings long enough to
-            measure a 7-day outcome — the rest fell off the list after they dumped, so the real loss is worse.
+            the two lists overlapped on just {signalClassifications} coin in {totalClassifications.toLocaleString()} classifications —
+            and that&apos;s the generous read: only {noiseMeasured} gainers survived on the rankings long enough to even
+            measure a 7-day outcome, so the real loss runs worse. all of it from one CMC endpoint, sorted two ways.
           </p>
           <div className="flex gap-5 pt-3 border-t border-border">
             <Link href="/evidence" className="text-[11px] text-[#64748b] hover:text-[#e6edf3] transition-colors uppercase tracking-wider">
@@ -319,23 +315,6 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
               cohort survival →
             </Link>
           </div>
-        </div>
-      </section>
-
-      {/* ── PROOF ────────────────────────────────────────── */}
-      <section ref={proof.ref} className={`reveal ${proof.visible ? 'is-visible' : ''}`}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-dashed border-border rounded-lg px-6 py-5">
-          <div>
-            <div className="text-[#e6edf3] text-sm font-bold mb-1">every number has a dated receipt.</div>
-            <div className="text-[11px] text-[#64748b] leading-relaxed max-w-sm">
-              exact cmc api call, entry price, timestamp — and where an outcome exists, the later snapshot it
-              came from. no model, no imputation — raw math on cmc api fields, committed to git.
-            </div>
-          </div>
-          <Link href="/evidence"
-            className="shrink-0 px-4 py-2 border border-border text-[11px] text-[#64748b] uppercase tracking-wider rounded hover:border-[#64748b] hover:text-[#e6edf3] transition-colors whitespace-nowrap">
-            view evidence →
-          </Link>
         </div>
       </section>
 
