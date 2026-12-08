@@ -19,6 +19,32 @@ function median(values: number[]): number | null {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 
+// Deterministic PRNG (mulberry32) so bootstrapped CIs are stable + auditable across runs.
+function mulberry32(seed: number): () => number {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// 95% bootstrap confidence interval on the median (2.5/97.5 percentiles over resamples).
+function bootstrapMedianCI(values: number[], iters = 2000): [number, number] | null {
+  if (values.length < 3) return null;
+  const rand = mulberry32(0x7719 ^ values.length);
+  const meds: number[] = [];
+  for (let i = 0; i < iters; i++) {
+    const sample: number[] = [];
+    for (let j = 0; j < values.length; j++) sample.push(values[Math.floor(rand() * values.length)]!);
+    meds.push(median(sample)!);
+  }
+  meds.sort((a, b) => a - b);
+  const lo = meds[Math.floor(iters * 0.025)]!;
+  const hi = meds[Math.floor(iters * 0.975)]!;
+  return [lo, hi];
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function q<T>(stmt: ReturnType<DatabaseSync['prepare']>, ...args: any[]): T[] {
   return stmt.all(...args) as unknown as T[];
@@ -107,7 +133,8 @@ for (const { captured_at } of windows) {
 
 const stats = (['gainers_only', 'both', 'most_visited_only', 'trending_only'] as Cohort[]).map(cohort => {
   const d = cohortData.get(cohort)!;
-  return { cohort, count: d.count, n_T24h: d.t24h.length, n_T7d: d.t7d.length, median_T24h: median(d.t24h), median_T7d: median(d.t7d), pct_negative_T7d: d.t7d.length ? (d.t7d.filter(v => v < 0).length / d.t7d.length) * 100 : null };
+  const ci = bootstrapMedianCI(d.t7d);
+  return { cohort, count: d.count, n_T24h: d.t24h.length, n_T7d: d.t7d.length, median_T24h: median(d.t24h), median_T7d: median(d.t7d), ci_low_T7d: ci ? ci[0] : null, ci_high_T7d: ci ? ci[1] : null, pct_negative_T7d: d.t7d.length ? (d.t7d.filter(v => v < 0).length / d.t7d.length) * 100 : null };
 });
 writeFileSync(join(OUT_DIR, 'stats.json'), JSON.stringify(stats));
 console.log('[export] stats.json');
@@ -160,5 +187,59 @@ const evidence = q<EviRow>(db.prepare(`
 `));
 writeFileSync(join(OUT_DIR, 'evidence.json'), JSON.stringify(evidence));
 console.log(`[export] evidence.json: ${evidence.length} rows`);
+
+// --- real API call sample (required submission evidence: code + response) ---
+// Surfaces an actual request/response pair straight from the committed DB. The stored
+// raw_json is the response BODY only — no key is ever persisted — so this is safe to publish.
+type SnapRow = { captured_at: string; endpoint: string; raw_json: string; credits: number | null; status_code: number };
+
+const ENDPOINT_URL: Record<string, string> = {
+  gainers: '/v1/cryptocurrency/listings/latest?sort=percent_change_24h&sort_dir=desc&limit=20&convert=USD',
+  most_visited: '/v1/cryptocurrency/listings/latest?sort=volume_24h&sort_dir=desc&limit=20&convert=USD',
+  trending: '/v1/cryptocurrency/listings/latest?sort=percent_change_1h&sort_dir=desc&limit=20&convert=USD',
+};
+
+function excerptResponse(raw: string, endpoint: string): string {
+  try {
+    const j = JSON.parse(raw);
+    // Keep the status block in full, trim data to the first 2 coins so the panel is readable.
+    const data = Array.isArray(j.data) ? j.data.slice(0, 2) : j.data;
+    const trimmed = { status: j.status, data, ['…']: Array.isArray(j.data) ? `${j.data.length - 2} more coins omitted for display` : undefined };
+    return JSON.stringify(trimmed, null, 2);
+  } catch { return raw.slice(0, 1200); }
+}
+
+// Pick the most recent healthy 200 response per endpoint we care about.
+const sampleGainers = qOne<SnapRow>(db.prepare(
+  `SELECT captured_at, endpoint, raw_json, credits, status_code FROM snapshots
+   WHERE endpoint = 'gainers' AND status_code = 200 AND raw_json LIKE '%"data"%'
+   ORDER BY captured_at DESC LIMIT 1`));
+
+const apiSamples = [] as unknown[];
+if (sampleGainers) {
+  apiSamples.push({
+    label: 'Top gainers (price momentum)',
+    endpoint: sampleGainers.endpoint,
+    method: 'GET',
+    url: 'https://pro-api.coinmarketcap.com' + (ENDPOINT_URL[sampleGainers.endpoint] ?? ''),
+    request_code: `curl -s "https://pro-api.coinmarketcap.com${ENDPOINT_URL[sampleGainers.endpoint] ?? ''}" \\\n  -H "X-CMC_PRO_API_KEY: $CMC_API_KEY" \\\n  -H "Accept: application/json"`,
+    captured_at: sampleGainers.captured_at,
+    status_code: sampleGainers.status_code,
+    credits_left: sampleGainers.credits,
+    response: excerptResponse(sampleGainers.raw_json, sampleGainers.endpoint),
+  });
+}
+
+const apiMeta = {
+  base: 'https://pro-api.coinmarketcap.com',
+  endpoints: [
+    { name: '/v1/cryptocurrency/listings/latest', why: 'ranked coin lists — we call it 3× per snapshot with different sort keys (percent_change_24h, volume_24h, percent_change_1h) to get gainers / most-visited / short-term movers from one endpoint', credits: '1 credit/call' },
+    { name: '/v3/fear-and-greed/latest', why: 'market regime (0–100) tagged onto every coin row so outcomes can be read in context', credits: 'free on all plans' },
+  ],
+  samples: apiSamples,
+  snapshot_count: windowCount,
+};
+writeFileSync(join(OUT_DIR, 'api-sample.json'), JSON.stringify(apiMeta));
+console.log(`[export] api-sample.json: ${apiSamples.length} real call(s)`);
 
 console.log('[export] done →', OUT_DIR);

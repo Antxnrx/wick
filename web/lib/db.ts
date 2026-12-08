@@ -39,7 +39,28 @@ export interface CohortStats {
   n_T7d?: number;
   median_T24h: number | null;
   median_T7d: number | null;
+  ci_low_T7d?: number | null;
+  ci_high_T7d?: number | null;
   pct_negative_T7d: number | null;
+}
+
+export interface ApiSample {
+  label: string;
+  endpoint: string;
+  method: string;
+  url: string;
+  request_code: string;
+  captured_at: string;
+  status_code: number;
+  credits_left: number | null;
+  response: string;
+}
+
+export interface ApiMeta {
+  base: string;
+  endpoints: Array<{ name: string; why: string; credits: string }>;
+  samples: ApiSample[];
+  snapshot_count: number;
 }
 
 export interface EvidenceRow {
@@ -60,6 +81,7 @@ const LIVE_JSON  = join(DATA_DIR, 'live.json');
 const STATS_JSON = join(DATA_DIR, 'stats.json');
 const HIST_JSON  = join(DATA_DIR, 'history.json');
 const EVI_JSON   = join(DATA_DIR, 'evidence.json');
+const API_JSON   = join(DATA_DIR, 'api-sample.json');
 
 function readJson<T>(path: string, fallback: T): T {
   try {
@@ -105,6 +127,13 @@ export function getEvidence(): EvidenceRow[] {
     return readJson<EvidenceRow[]>(EVI_JSON, []);
   }
   return fromSqlite_getEvidence();
+}
+
+export function getApiMeta(): ApiMeta | null {
+  if (existsSync(API_JSON)) {
+    return readJson<ApiMeta | null>(API_JSON, null);
+  }
+  return null;
 }
 
 // --- SQLite fallback (local dev only, not available on Vercel) ---
