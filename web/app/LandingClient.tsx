@@ -9,6 +9,12 @@ export interface LandingData {
   windowCount: number;
   dataWindowCount: number;
   zeroSignalWindows: number;
+  totalClassifications: number;
+  signalClassifications: number;
+  noiseMedianT7d: number | null;
+  noiseNegPct: number | null;
+  noiseMeasured: number;
+  organicMedianT7d: number | null;
   capturedAt: string | null;
   coinCount: number;
   fearGreed: number | null;
@@ -97,7 +103,7 @@ function CountUp({ target, duration = 1200 }: { target: number; duration?: numbe
   return <span ref={ref}>{val}</span>;
 }
 
-export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCount, fearGreed, noiseCoins, organicCoins }: LandingData) {
+export function LandingClient({ windowCount, totalClassifications, signalClassifications, noiseMedianT7d, noiseNegPct, noiseMeasured, organicMedianT7d, capturedAt, coinCount, fearGreed, noiseCoins, organicCoins }: LandingData) {
   const stats  = useReveal();
   const method = useReveal();
   const quote  = useReveal();
@@ -106,6 +112,8 @@ export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCo
   const noise   = noiseCoins.length   > 0 ? noiseCoins.slice(0, 5)   : FALLBACK_NOISE;
   const organic = organicCoins.length > 0 ? organicCoins.slice(0, 5) : FALLBACK_ORGANIC;
   const fg      = fearGreed ?? 9;
+  const noiseT7dStr = noiseMedianT7d != null ? fmtPct(noiseMedianT7d) : '—';
+  const organicT7dStr = organicMedianT7d != null ? fmtPct(organicMedianT7d) : '—';
 
   return (
     <div className="flex flex-col gap-20 pb-24">
@@ -143,9 +151,11 @@ export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCo
           <p className="text-[#64748b] text-sm leading-relaxed max-w-sm"
             style={{ animation: 'fadeUp 0.6s ease-out 0.3s forwards', opacity: 0 }}>
             cmc runs two independent ranking systems — gainers sorted by pct_change_24h,
-            most&#8209;visited sorted by volume_24h. cross-referencing them classifies every
-            trending coin. across {dataWindowCount}+ windows, the two lists have{' '}
-            <span className="text-[#e6edf3]">never shared a single coin.</span>
+            most&#8209;visited sorted by volume_24h. across 14 days and{' '}
+            {totalClassifications.toLocaleString()} classifications, they overlapped on exactly{' '}
+            <span className="text-[#e6edf3]">{signalClassifications} coin{signalClassifications === 1 ? '' : 's'}.</span>{' '}
+            and the gainers still trackable a week later? down a median{' '}
+            <span className="text-noise">{noiseT7dStr}</span>.
           </p>
 
           <div className="flex flex-wrap gap-2.5"
@@ -164,7 +174,7 @@ export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCo
             </Link>
             <a
               href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
-                'every top gainer on @CoinMarketCap has zero volume backing.\n\ncmc\'s two independent ranking systems have never shared a single coin. 0 signal across 11+ windows.\n\nthat IS the finding.\n\nhttps://web-zeta-two-28.vercel.app'
+                `@CoinMarketCap runs two ranking systems — gainers (price) and most-visited (volume). over 14 days and ${totalClassifications.toLocaleString()} classifications they overlapped on ${signalClassifications} coin. and the gainers you could still track 7d later? down a median ${noiseT7dStr}.\n\nmomentum and real interest decouple. receipts:\n\nhttps://web-zeta-two-28.vercel.app`
               )}`}
               target="_blank"
               rel="noopener noreferrer"
@@ -227,13 +237,13 @@ export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCo
         <div className="grid grid-cols-3 divide-x divide-border border border-border rounded-lg overflow-hidden">
           {([
             {
-              val: 0, label: 'signal coins detected',
-              note: `across ${dataWindowCount} windows with real data`,
-              color: 'text-noise',
+              val: signalClassifications, label: 'signal overlaps',
+              note: `in ${totalClassifications.toLocaleString()} classifications — one coin, ~19h`,
+              color: 'text-signal',
             },
             {
               val: windowCount, label: 'windows recorded',
-              note: 'every 6h via github actions cron',
+              note: 'every 6h via github actions · nov 24 – dec 8',
               color: 'text-[#e6edf3]',
             },
             {
@@ -264,9 +274,9 @@ export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCo
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {([
-            { label: 'signal',   color: 'text-signal',          border: 'border-signal/20',          bg: 'bg-signal/[0.03]',   desc: 'gainers + most-visited', note: 'double confirmation' },
-            { label: 'noise',    color: 'text-noise',           border: 'border-noise/20',           bg: 'bg-noise/[0.03]',    desc: 'gainers only',           note: '100% of gainers → here' },
-            { label: 'organic',  color: 'text-organic',         border: 'border-organic/20',         bg: 'bg-organic/[0.03]',  desc: 'most-visited only',      note: 'btc, eth, stables' },
+            { label: 'signal',   color: 'text-signal',          border: 'border-signal/20',          bg: 'bg-signal/[0.03]',   desc: 'gainers + most-visited', note: '1 coin in 14 days' },
+            { label: 'noise',    color: 'text-noise',           border: 'border-noise/20',           bg: 'bg-noise/[0.03]',    desc: 'gainers only',           note: `${noiseT7dStr} median 7d` },
+            { label: 'organic',  color: 'text-organic',         border: 'border-organic/20',         bg: 'bg-organic/[0.03]',  desc: 'most-visited only',      note: `${organicT7dStr} — flat` },
             { label: 'trending', color: 'text-[#64748b]',       border: 'border-[#64748b]/20',       bg: 'bg-[#64748b]/[0.03]',desc: 'trending only',          note: 'unfiltered chatter' },
           ]).map(({ label, color, border, bg, desc, note }) => (
             <div key={label} className={`border ${border} ${bg} rounded-lg p-4 flex flex-col gap-1.5`}>
@@ -284,14 +294,16 @@ export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCo
           style={{ background: 'radial-gradient(ellipse 60% 50% at 50% 100%, rgba(239,68,68,0.04) 0%, transparent 70%)' }}>
           <div className="text-[11px] text-[#64748b] uppercase tracking-widest">the finding</div>
           <blockquote className="text-xl sm:text-2xl font-bold text-[#e6edf3] leading-snug max-w-2xl">
-            &ldquo;price pumps in cmc&apos;s top gainers have{' '}
-            <span className="text-noise">zero volume confirmation</span>.
-            every coin classified as a gainer is structurally noise.&rdquo;
+            &ldquo;momentum and real interest{' '}
+            <span className="text-noise">almost never coincide</span> — and the pumps you can still
+            track a week later are <span className="text-noise">{noiseT7dStr}</span>, {noiseNegPct?.toFixed(0) ?? '—'}% in the red.&rdquo;
           </blockquote>
           <p className="text-sm text-[#64748b] leading-relaxed max-w-xl">
             during extreme fear (f&amp;g {fg}), micro-caps dominate the gainers list at $400k–$2m daily volume
             while the most-visited list is btc at $32b, eth at $14b. the two sort dimensions select
-            fundamentally different market segments — overlap is structurally impossible at this regime.
+            fundamentally different segments — in {totalClassifications.toLocaleString()} classifications they overlapped on {signalClassifications} coin.
+            and that&apos;s the generous read: only {noiseMeasured} gainers survived in the rankings long enough to
+            measure a 7-day outcome — the rest fell off the list after they dumped, so the real loss is worse.
           </p>
           <div className="flex gap-5 pt-3 border-t border-border">
             <Link href="/evidence" className="text-[11px] text-[#64748b] hover:text-[#e6edf3] transition-colors uppercase tracking-wider">
@@ -310,8 +322,8 @@ export function LandingClient({ windowCount, dataWindowCount, capturedAt, coinCo
           <div>
             <div className="text-[#e6edf3] text-sm font-bold mb-1">every number has a dated receipt.</div>
             <div className="text-[11px] text-[#64748b] leading-relaxed max-w-sm">
-              exact cmc api call, entry price, timestamp, and outcome price for every coin appearance.
-              no model, no imputation — raw math on cmc api fields.
+              exact cmc api call, entry price, timestamp — and where an outcome exists, the later snapshot it
+              came from. no model, no imputation — raw math on cmc api fields, committed to git.
             </div>
           </div>
           <Link href="/evidence"

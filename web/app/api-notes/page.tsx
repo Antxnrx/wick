@@ -148,7 +148,7 @@ const NOTES: Note[] = [
           Wick stores <code className="bg-panel px-1 py-0.5 rounded">data.value</code> as{' '}
           <code className="bg-panel px-1 py-0.5 rounded">fear_greed</code> on each appearance row
           so every coin entry is tagged with the market regime at snapshot time.
-          Across all 11 windows, the index was 8–9 (Extreme Fear) every time.
+          Across all 36 windows, the index stayed in Extreme Fear (2–11), deepening through December.
         </p>
       </div>
     ),
@@ -211,15 +211,16 @@ const NOTES: Note[] = [
   {
     id: '5',
     type: 'finding',
-    title: 'The two sort dimensions are structurally disjoint — 0 overlap in every window',
+    title: 'The two sort dimensions are near-disjoint — 3 overlaps in 1,840 classifications',
     endpoints: ['/v1/cryptocurrency/listings/latest (both sort params)'],
-    reproduced: 'every window Nov 24–25 (7 data windows)',
+    reproduced: '36 windows, Nov 24 – Dec 8 2026',
     body: (
       <div className="flex flex-col gap-4">
         <p className="text-[#64748b] text-xs leading-relaxed">
-          The top 20 by <code className="bg-panel px-1 py-0.5 rounded">percent_change_24h</code> (gainers)
-          and the top 20 by <code className="bg-panel px-1 py-0.5 rounded">volume_24h</code> (most-visited)
-          share zero coins in every single recorded window. This is consistent across all 7 windows with real data.
+          The top ~20 by <code className="bg-panel px-1 py-0.5 rounded">percent_change_24h</code> (gainers)
+          and the top ~20 by <code className="bg-panel px-1 py-0.5 rounded">volume_24h</code> (most-visited)
+          are near-disjoint. Over 14 days, <span className="text-[#e6edf3]">exactly one coin</span> (EVAA Protocol)
+          ever appeared in both at once — for three windows (~19h). That is 3 / 1,840 = <span className="text-[#e6edf3]">0.16% overlap</span>.
         </p>
         <div className="grid grid-cols-2 gap-3">
           <div className="border border-noise/25 rounded p-3 bg-noise/[0.03]">
@@ -253,11 +254,60 @@ const NOTES: Note[] = [
         </div>
         <p className="text-[11px] text-[#64748b]">
           This is not a bug. The{' '}
-          <span className="text-[#e6edf3]">signal cohort is empirically empty</span>{' '}
-          — which is itself the finding. See{' '}
+          <span className="text-[#e6edf3]">signal cohort is near-empty (n=1 coin)</span>{' '}
+          — which makes the original &ldquo;signal beats noise&rdquo; hypothesis untestable, and the decoupling
+          itself the finding. See{' '}
           <a href="/dashboard" className="text-signal hover:underline">cohort survival dashboard</a> and{' '}
           <a href="/evidence" className="text-signal hover:underline">evidence ledger</a>.
         </p>
+      </div>
+    ),
+  },
+  {
+    id: '6',
+    type: 'bug',
+    title: 'Silent failure: ohlcv/historical is plan-restricted but returns empty, not an error',
+    endpoints: ['/v2/cryptocurrency/ohlcv/historical'],
+    reproduced: 'every scheduled CI run, Nov 24 – Dec 8 2026',
+    body: (
+      <div className="flex flex-col gap-4">
+        <p className="text-[#64748b] text-xs leading-relaxed">
+          The outcome backfill originally read each coin&apos;s price at T+24h / T+7d from{' '}
+          <code className="bg-panel px-1 py-0.5 rounded">/v2/cryptocurrency/ohlcv/historical</code>.
+          On the hackathon key that endpoint returns no{' '}
+          <code className="bg-panel px-1 py-0.5 rounded">data.quotes</code> for <span className="text-[#e6edf3]">any</span> id —
+          including BTC (1), ETH (1027), USDT (825).
+        </p>
+        <Code>{`[outcomes] no data for cmc_id=1 at 2026-11-25T21:06:18.075Z     // BTC
+[outcomes] no data for cmc_id=1027 at 2026-11-25T21:06:18.075Z  // ETH
+[outcomes] no data for cmc_id=825 at 2026-11-25T21:06:18.075Z   // USDT`}</Code>
+        <div className="border-l-2 border-noise/40 pl-3">
+          <p className="text-[11px] text-[#64748b] leading-relaxed">
+            <span className="text-[#e6edf3] font-bold">Why it&apos;s dangerous:</span>{' '}
+            the code treated an empty response as &ldquo;no data for this coin, skip&rdquo; rather than
+            &ldquo;endpoint denied.&rdquo; So the job ran every 6h, printed warnings, and exited{' '}
+            <code className="bg-panel px-1 py-0.5 rounded text-signal">0 (&quot;success&quot;)</code> while inserting{' '}
+            <span className="text-noise">zero outcome rows for two weeks</span>. CI stayed green; every{' '}
+            <code className="bg-panel px-1 py-0.5 rounded">median_T7d</code> sat at <code className="bg-panel px-1 py-0.5 rounded">null</code> and nothing flagged it.
+          </p>
+        </div>
+        <p className="text-[11px] text-[#64748b] leading-relaxed">
+          <span className="text-[#e6edf3] font-bold">Lesson:</span>{' '}
+          a per-item <code className="bg-panel px-1 py-0.5 rounded">continue</code>-on-empty is indistinguishable
+          from an authorization failure. When <span className="text-[#e6edf3]">every</span> item is empty —
+          especially BTC/ETH — that is an access signal, not a data gap, and the job should fail loudly.
+        </p>
+        <div className="border border-[#f59e0b]/30 bg-[#f59e0b]/[0.04] rounded p-3">
+          <div className="text-[#f59e0b] text-[10px] font-bold uppercase tracking-wider mb-2">pivot</div>
+          <p className="text-xs text-[#64748b] leading-relaxed">
+            We already snapshot every listed coin&apos;s price every ~6h, so a coin&apos;s forward price is already
+            in a later snapshot of our own DB. Outcomes are now reconstructed self-referentially (nearest snapshot
+            within ±5h / ±14h), recording the matched snapshot + time delta in{' '}
+            <code className="bg-panel px-1 py-0.5 rounded">source_call</code>. No external call. Known limit: only
+            coins that stayed in a top list get an outcome — disclosed as coverage % on the{' '}
+            <a href="/dashboard" className="text-signal hover:underline">dashboard</a>.
+          </p>
+        </div>
       </div>
     ),
   },

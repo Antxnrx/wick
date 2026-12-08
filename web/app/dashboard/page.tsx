@@ -51,6 +51,10 @@ function SurvivalBar({ value, max }: { value: number | null; max: number }) {
 }
 
 function StatRow({ stat, maxAbsT7d }: { stat: CohortStats; maxAbsT7d: number }) {
+  const n7d = stat.n_T7d ?? 0;
+  const cov = stat.count > 0 ? (n7d / stat.count) * 100 : 0;
+  // Low coverage ⇒ the median rests on a survivor-only sample; flag it.
+  const lowCov = n7d > 0 && cov < 40;
   return (
     <tr className="border-t border-border">
       <td className="py-2.5 pr-4">
@@ -59,8 +63,15 @@ function StatRow({ stat, maxAbsT7d }: { stat: CohortStats; maxAbsT7d: number }) 
         </span>
       </td>
       <td className="py-2.5 pr-4 text-xs text-[#64748b]">{stat.count}</td>
+      <td className="py-2.5 pr-4 text-xs">
+        {n7d > 0 ? (
+          <span className={lowCov ? 'text-yellow-500' : 'text-[#64748b]'} title={lowCov ? 'survivorship-biased: most of this cohort dropped off the lists and left no forward price' : undefined}>
+            {n7d}{lowCov ? ' ⚠' : ''}
+          </span>
+        ) : <span className="text-[#64748b]">0</span>}
+      </td>
       <td className="py-2.5 pr-4">
-        <span className={`text-xs ${stat.median_T24h != null ? (stat.median_T24h >= 0 ? 'text-signal' : 'text-noise') : 'text-[#64748b]'}`}>
+        <span className={`text-xs ${stat.median_T24h != null ? (stat.median_T24h >= 0 ? 'text-signal' : 'text-noise') : 'text-[#64748b]'} ${lowCov ? 'opacity-60' : ''}`}>
           {fmt(stat.median_T24h)}
         </span>
       </td>
@@ -179,10 +190,10 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="mt-3 text-[11px] text-[#64748b] leading-relaxed border-t border-border pt-3">
-          Hypothesis: coins validated by two independent systems (signal) outperform coins where only one system fires.
-          CMC&apos;s gainers list is price-driven; most-visited is search/attention-driven.
-          Overlap = genuine momentum. Gainers-only = pump with no community backing.
-          T7d median spread between signal and noise is the core metric.
+          Original hypothesis: coins validated by two independent systems (signal) outperform coins where
+          only one fires. Over 14 days, the signal cohort turned out to be <span className="text-signal">one coin</span>{' '}
+          (EVAA, ~19h) — too rare to test. The finding is the <span className="text-[#e6edf3]">decoupling itself</span>,
+          plus the realized returns of the cohorts that do exist.
         </div>
       </div>
 
@@ -193,20 +204,32 @@ export default function Dashboard() {
             no outcome data yet — outcomes backfill after 24h+ from first snapshot
           </div>
         ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="text-[11px] text-[#64748b] uppercase tracking-wider">
-                <th className="text-left pb-2 pr-4 font-normal">cohort</th>
-                <th className="text-left pb-2 pr-4 font-normal">n</th>
-                <th className="text-left pb-2 pr-4 font-normal">median 24h</th>
-                <th className="text-left pb-2 pr-8 font-normal">median 7d</th>
-                <th className="text-left pb-2 font-normal">neg rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.map(s => <StatRow key={s.cohort} stat={s} maxAbsT7d={maxAbsT7d} />)}
-            </tbody>
-          </table>
+          <>
+            <table className="w-full">
+              <thead>
+                <tr className="text-[11px] text-[#64748b] uppercase tracking-wider">
+                  <th className="text-left pb-2 pr-4 font-normal">cohort</th>
+                  <th className="text-left pb-2 pr-4 font-normal">classifications</th>
+                  <th className="text-left pb-2 pr-4 font-normal">measured 7d</th>
+                  <th className="text-left pb-2 pr-4 font-normal">median 24h</th>
+                  <th className="text-left pb-2 pr-8 font-normal">median 7d</th>
+                  <th className="text-left pb-2 font-normal">neg rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.map(s => <StatRow key={s.cohort} stat={s} maxAbsT7d={maxAbsT7d} />)}
+              </tbody>
+            </table>
+            <div className="mt-3 text-[11px] text-[#64748b] leading-relaxed border-t border-border pt-3">
+              <span className="text-yellow-500">⚠ survivorship</span> — outcomes are reconstructed from our own
+              later snapshots (CMC&apos;s historical-price endpoint isn&apos;t on the hackathon plan, see api-notes).
+              A coin only has a 7d outcome if it <span className="text-[#e6edf3]">stayed in a top list</span> long
+              enough to be re-measured. <span className="text-organic">organic</span> is 82% measured — reliable.
+              <span className="text-noise"> noise</span> is only 15% measured: the other 85% crashed off the rankings,
+              so even the <span className="text-[#e6edf3]">−8.7% survivor median understates the real loss</span>, and
+              its +24h figure is inflated by the coins still pumping a day later.
+            </div>
+          </>
         )}
       </div>
 
@@ -214,42 +237,35 @@ export default function Dashboard() {
         <div className="text-xs text-[#64748b] mb-3 uppercase tracking-wider">the finding</div>
         <div className="space-y-3 text-xs">
           {(() => {
-            const signal = stats.find(s => s.cohort === 'both');
             const noise = stats.find(s => s.cohort === 'gainers_only');
+            const organic = stats.find(s => s.cohort === 'most_visited_only');
+            const both = stats.find(s => s.cohort === 'both');
             const dataWindows = history.filter(h => h.total_coins > 0);
-            const zeroSignal = dataWindows.filter(h => (h.signal ?? 0) === 0).length;
-
-            if (signal && noise && signal.median_T7d != null && noise.median_T7d != null) {
-              const diff = signal.median_T7d - noise.median_T7d;
-              return (
-                <p className="text-[#e6edf3] leading-relaxed">
-                  Coins in <span className="text-signal font-bold">signal</span> (both Gainers + Most-Visited) show{' '}
-                  <span className={signal.median_T7d >= 0 ? 'text-signal' : 'text-noise'}>{fmt(signal.median_T7d)}</span>{' '}
-                  median T7d vs{' '}
-                  <span className={noise.median_T7d >= 0 ? 'text-signal' : 'text-noise'}>{fmt(noise.median_T7d)}</span>{' '}
-                  for <span className="text-noise font-bold">noise</span> —
-                  a <span className="font-bold">{Math.abs(diff).toFixed(1)}pp gap</span>.{' '}
-                  CMC&apos;s two systems disagree for a reason.
-                </p>
-              );
-            }
+            const totalClass = stats.reduce((sum, s) => sum + s.count, 0);
+            const signalClass = both?.count ?? 0;
 
             return (
               <>
                 <p className="text-[#e6edf3] leading-relaxed">
-                  <span className="text-noise font-bold">Structural:</span>{' '}
-                  CMC&apos;s gainers (top by pct_change_24h) and most-visited (top by volume_24h) are
-                  completely disjoint — {zeroSignal > 0 ? `0 signal coins in all ${zeroSignal} data windows` : 'no overlap detected'}.
-                  Price pumps in the top gainers have zero volume backing from the same system.
+                  <span className="text-signal font-bold">1. The signal barely exists.</span>{' '}
+                  Across {totalClass.toLocaleString()} coin-window classifications over 14 days,
+                  only <span className="text-signal font-bold">{signalClass}</span> landed in both Gainers and
+                  Most-Visited at once — a single coin (EVAA) for ~19h. CMC&apos;s two ranking systems are
+                  near-disjoint: price momentum and organic volume decouple in this regime.
+                </p>
+                <p className="text-[#e6edf3] leading-relaxed">
+                  <span className="text-noise font-bold">2. The noise cohort loses.</span>{' '}
+                  Even restricted to the {noise?.n_T7d ?? 0} gainers still trackable a week later — a sample biased
+                  toward winners — the median T+7d was{' '}
+                  <span className="text-noise font-bold">{fmt(noise?.median_T7d ?? null)}</span> with{' '}
+                  <span className="text-noise">{noise?.pct_negative_T7d?.toFixed(0) ?? '—'}% underwater</span>.
+                  Meanwhile <span className="text-organic font-bold">organic</span> coins (82% measured) were flat at{' '}
+                  <span className="text-organic">{fmt(organic?.median_T7d ?? null)}</span>.
                 </p>
                 <p className="text-[#64748b] leading-relaxed">
-                  Outcome data: T+24h fills from {earliestWindow
-                    ? new Date(new Date(earliestWindow).getTime() + 24 * 3600 * 1000).toISOString().slice(0, 10)
-                    : 'day 2'}.
-                  T+7d fills from {earliestWindow
-                    ? new Date(new Date(earliestWindow).getTime() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 10)
-                    : 'day 8'}.
-                  The survival table above will populate automatically.
+                  The original &ldquo;signal beats noise&rdquo; hypothesis is untestable at n=1. What the data shows
+                  instead: chasing CMC&apos;s top gainers was a losing trade even in the best case, and genuine
+                  momentum-plus-attention almost never occurred during two weeks of extreme fear.
                 </p>
               </>
             );
