@@ -42,8 +42,8 @@ function Tag({ label }: { label: string }) {
 const NOTES: Note[] = [
   {
     id: '1',
-    type: 'bug',
-    title: 'HTTP 200 with application-level error — credit_count: 0 is the tell',
+    type: 'behavior',
+    title: 'Check the body, not just the status — credit_count: 0 is the tell',
     endpoints: ['/v3/cryptocurrency/trending/gainers-losers', '/v3/cryptocurrency/trending/most-visited', '/v3/cryptocurrency/trending/latest'],
     reproduced: '2026-11-24T20:21:54Z',
     body: (
@@ -266,7 +266,7 @@ const NOTES: Note[] = [
   {
     id: '6',
     type: 'bug',
-    title: 'Silent failure: ohlcv/historical is plan-restricted but returns empty, not an error',
+    title: 'Our bug: we let a plan-gated endpoint fail silently — and how we caught it',
     endpoints: ['/v2/cryptocurrency/ohlcv/historical'],
     reproduced: 'every scheduled CI run, Nov 24 – Dec 8 2026',
     body: (
@@ -341,10 +341,12 @@ export default function ApiNotes() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-base font-bold text-[#e6edf3]">api notes</h1>
-        <p className="text-[#64748b] text-xs mt-1 max-w-xl leading-relaxed">
-          undocumented CMC behaviors discovered while building Wick.
-          each entry includes the raw response, reproduction timestamp, and how we handle it.
+        <h1 className="text-base font-bold text-[#e6edf3]">api field notes</h1>
+        <p className="text-[#64748b] text-xs mt-1 max-w-2xl leading-relaxed">
+          Builder&apos;s notes on the CoinMarketCap API, written while shipping Wick on it for two weeks.
+          The API carried the whole project on a single hackathon key — these are the behaviors worth knowing
+          up front, each with the raw response, a reproduction timestamp, and how we handled it. Shared so the
+          next team on the CMC API starts a step ahead.
         </p>
       </div>
 

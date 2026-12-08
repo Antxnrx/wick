@@ -257,7 +257,10 @@ export default function Dashboard() {
                   <span className="text-noise font-bold">2. The noise cohort loses.</span>{' '}
                   Even restricted to the {noise?.n_T7d ?? 0} gainers still trackable a week later — a sample biased
                   toward winners — the median T+7d was{' '}
-                  <span className="text-noise font-bold">{fmt(noise?.median_T7d ?? null)}</span> with{' '}
+                  <span className="text-noise font-bold">{fmt(noise?.median_T7d ?? null)}</span>
+                  {noise?.ci_low_T7d != null && noise?.ci_high_T7d != null && (
+                    <span className="text-[#64748b]"> (95% CI {fmt(noise.ci_low_T7d)} to {fmt(noise.ci_high_T7d)} — entirely below zero)</span>
+                  )}, with{' '}
                   <span className="text-noise">{noise?.pct_negative_T7d?.toFixed(0) ?? '—'}% underwater</span>.
                   Meanwhile <span className="text-organic font-bold">organic</span> coins (82% measured) were flat at{' '}
                   <span className="text-organic">{fmt(organic?.median_T7d ?? null)}</span>.

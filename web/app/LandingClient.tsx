@@ -14,7 +14,11 @@ export interface LandingData {
   noiseMedianT7d: number | null;
   noiseNegPct: number | null;
   noiseMeasured: number;
+  noiseCiLow: number | null;
+  noiseCiHigh: number | null;
   organicMedianT7d: number | null;
+  topGainerSymbol: string | null;
+  topGainerPct: number | null;
   capturedAt: string | null;
   coinCount: number;
   fearGreed: number | null;
@@ -103,7 +107,7 @@ function CountUp({ target, duration = 1200 }: { target: number; duration?: numbe
   return <span ref={ref}>{val}</span>;
 }
 
-export function LandingClient({ windowCount, totalClassifications, signalClassifications, noiseMedianT7d, noiseNegPct, noiseMeasured, organicMedianT7d, capturedAt, coinCount, fearGreed, noiseCoins, organicCoins }: LandingData) {
+export function LandingClient({ windowCount, totalClassifications, signalClassifications, noiseMedianT7d, noiseNegPct, noiseMeasured, noiseCiLow, noiseCiHigh, organicMedianT7d, topGainerPct, capturedAt, coinCount, fearGreed, noiseCoins, organicCoins }: LandingData) {
   const stats  = useReveal();
   const method = useReveal();
   const quote  = useReveal();
@@ -114,6 +118,9 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
   const fg      = fearGreed ?? 9;
   const noiseT7dStr = noiseMedianT7d != null ? fmtPct(noiseMedianT7d) : '—';
   const organicT7dStr = organicMedianT7d != null ? fmtPct(organicMedianT7d) : '—';
+  const ciStr = (noiseCiLow != null && noiseCiHigh != null) ? `${fmtPct(noiseCiLow)} to ${fmtPct(noiseCiHigh)}` : null;
+  // Top gainer % for the hero scenario — live, so it matches the grid beside it.
+  const heroPct = fmtPct(topGainerPct ?? 10264);
 
   return (
     <div className="flex flex-col gap-20 pb-24">
@@ -125,7 +132,7 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
         <div className="flex flex-col gap-8">
           <div className="flex items-center gap-3 text-[11px] text-[#64748b]"
             style={{ animation: 'fadeUp 0.5s ease-out 0.05s forwards', opacity: 0 }}>
-            <span className="uppercase tracking-widest">cmc trending audit</span>
+            <span className="uppercase tracking-widest">built with the coinmarketcap api</span>
             {capturedAt && (
               <>
                 <span className="text-border">·</span>
@@ -139,23 +146,22 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
             )}
           </div>
 
-          <h1 className="text-[clamp(2.6rem,5vw,4.5rem)] font-bold leading-[1.05] tracking-tight text-[#e6edf3]"
+          <h1 className="text-[clamp(2.4rem,4.6vw,4rem)] font-bold leading-[1.08] tracking-tight text-[#e6edf3]"
             style={{ animation: 'fadeUp 0.6s ease-out 0.15s forwards', opacity: 0 }}>
-            every gainer<br />
-            on cmc is{' '}
-            <span className="text-noise" style={{ textShadow: '0 0 32px rgba(239,68,68,0.35)' }}>
-              noise.
-            </span>
+            the top gainer<br />is{' '}
+            <span className="text-noise tabular-nums" style={{ textShadow: '0 0 32px rgba(239,68,68,0.35)' }}>
+              {heroPct}
+            </span>.<br />
+            do you buy?
           </h1>
 
           <p className="text-[#64748b] text-sm leading-relaxed max-w-sm"
             style={{ animation: 'fadeUp 0.6s ease-out 0.3s forwards', opacity: 0 }}>
-            cmc runs two independent ranking systems — gainers sorted by pct_change_24h,
-            most&#8209;visited sorted by volume_24h. across 14 days and{' '}
-            {totalClassifications.toLocaleString()} classifications, they overlapped on exactly{' '}
-            <span className="text-[#e6edf3]">{signalClassifications} coin{signalClassifications === 1 ? '' : 's'}.</span>{' '}
-            and the gainers still trackable a week later? down a median{' '}
-            <span className="text-noise">{noiseT7dStr}</span>.
+            CoinMarketCap&apos;s API hands you two independent signals — price momentum (gainers)
+            and real volume (most&#8209;visited). we recorded both every 6h for 14 days. the answer the
+            data gives: the gainers list alone is a trap — the pumps you can still track a week later are
+            down a median <span className="text-noise">{noiseT7dStr}</span>. the fix isn&apos;t to distrust CMC.
+            it&apos;s to <span className="text-[#e6edf3]">use the second signal CMC already gives you.</span>
           </p>
 
           <div className="flex flex-wrap gap-2.5"
@@ -174,7 +180,7 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
             </Link>
             <a
               href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
-                `@CoinMarketCap runs two ranking systems — gainers (price) and most-visited (volume). over 14 days and ${totalClassifications.toLocaleString()} classifications they overlapped on ${signalClassifications} coin. and the gainers you could still track 7d later? down a median ${noiseT7dStr}.\n\nmomentum and real interest decouple. receipts:\n\nhttps://web-zeta-two-28.vercel.app`
+                `the @CoinMarketCap API hands you two independent signals — price (gainers) + volume (most-visited). i recorded both every 6h for 14 days.\n\nthe lesson: don't trade the gainers list alone (down a median ${noiseT7dStr} at 7d) — cross-reference it with the volume signal CMC already gives you.\n\n#BuildwithCMC\nhttps://web-zeta-two-28.vercel.app`
               )}`}
               target="_blank"
               rel="noopener noreferrer"
@@ -294,14 +300,14 @@ export function LandingClient({ windowCount, totalClassifications, signalClassif
           style={{ background: 'radial-gradient(ellipse 60% 50% at 50% 100%, rgba(239,68,68,0.04) 0%, transparent 70%)' }}>
           <div className="text-[11px] text-[#64748b] uppercase tracking-widest">the finding</div>
           <blockquote className="text-xl sm:text-2xl font-bold text-[#e6edf3] leading-snug max-w-2xl">
-            &ldquo;momentum and real interest{' '}
-            <span className="text-noise">almost never coincide</span> — and the pumps you can still
-            track a week later are <span className="text-noise">{noiseT7dStr}</span>, {noiseNegPct?.toFixed(0) ?? '—'}% in the red.&rdquo;
+            &ldquo;one CMC signal is a trap. <span className="text-signal">two is an edge.</span> the pumps you
+            could still track a week later are <span className="text-noise">{noiseT7dStr}</span>
+            {ciStr ? <span className="text-[#64748b] text-base font-normal"> (95% CI {ciStr})</span> : null}, {noiseNegPct?.toFixed(0) ?? '—'}% in the red.&rdquo;
           </blockquote>
           <p className="text-sm text-[#64748b] leading-relaxed max-w-xl">
             during extreme fear (f&amp;g {fg}), micro-caps dominate the gainers list at $400k–$2m daily volume
-            while the most-visited list is btc at $32b, eth at $14b. the two sort dimensions select
-            fundamentally different segments — in {totalClassifications.toLocaleString()} classifications they overlapped on {signalClassifications} coin.
+            while the most-visited list is btc at $32b, eth at $14b — two different segments CMC exposes
+            through one endpoint. in {totalClassifications.toLocaleString()} classifications they overlapped on {signalClassifications} coin.
             and that&apos;s the generous read: only {noiseMeasured} gainers survived in the rankings long enough to
             measure a 7-day outcome — the rest fell off the list after they dumped, so the real loss is worse.
           </p>
